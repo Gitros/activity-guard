@@ -155,6 +155,48 @@ Key features:
 - Navigation between related logs and events
 - Auto-refresh after demo actions
 
+🚀 Running locally
+
+Quickest way: Docker. You need only Docker Desktop (or Docker Engine with Compose).
+
+```bash
+git clone https://github.com/Gitros/activity-guard.git
+cd activity-guard
+docker compose up --build
+```
+
+This starts SQL Server, the API and the admin UI. On first start the API applies the database migrations and creates a demo account.
+
+- Admin UI: http://localhost:5173
+- API (Swagger): http://localhost:5015/swagger
+- Demo login: `admin@activityguard.local` / `Demo123!`
+
+The first build takes a few minutes (it downloads the SQL Server, .NET and Node images). Stop with `Ctrl+C`; `docker compose down -v` also removes the database. The passwords and JWT key in `docker-compose.yml` are for local testing only.
+
+Without Docker
+
+Requirements: .NET 9 SDK, Node.js 20+, SQL Server LocalDB (comes with Visual Studio) or another SQL Server.
+
+1. API (in Development it applies the migrations on start):
+
+```bash
+cd backend
+dotnet run --project ActivityGuard.Api --launch-profile http
+```
+
+The API listens on http://localhost:5015 and uses `(localdb)\MSSQLLocalDB` by default (`ConnectionStrings:Default` in `appsettings.Development.json`).
+
+2. UI:
+
+```bash
+cd frontend/activity-guard-ui
+cp .env.example .env        # PowerShell: Copy-Item .env.example .env
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 and create an account on the login page (new accounts get the Admin role in this POC).
+
 🧪 Demo actions
 
 The app contains demo endpoints to generate audit data:

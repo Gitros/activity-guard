@@ -1,7 +1,12 @@
 using ActivityGuard.Application;
+using ActivityGuard.Application.Auth;
+using ActivityGuard.Application.Auth.Dtos;
+using ActivityGuard.Application.Common.Interfaces;
 using ActivityGuard.Infrastructure;
+using ActivityGuard.Infrastructure.Persistence;
 using ActivityGuard.Infrastructure.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 
@@ -40,16 +45,36 @@ builder.Services.AddAuthorization();
 builder.Services.AddScoped<ActivityGuard.Api.Middleware.ExceptionHandlingMiddleware>();
 builder.Services.AddScoped<ActivityGuard.Api.Middleware.AuditMiddleware>();
 
+// UI origins come from config (Cors:Origins), so the same build works locally and in Docker
+var uiOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>()
+    ?? ["http://localhost:5173"];
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("ui", p =>
-        p.WithOrigins("http://localhost:5173")
+        p.WithOrigins(uiOrigins)
          .AllowAnyHeader()
          .AllowAnyMethod());
 });
 
 
 var app = builder.Build();
+
+// First run: apply migrations and create the demo account (enabled in Development and in Docker)
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<ActivityGuardDbContext>().Database.MigrateAsync();
+
+    var demoEmail = app.Configuration["DemoAccount:Email"];
+    var demoPassword = app.Configuration["DemoAccount:Password"];
+    if (!string.IsNullOrWhiteSpace(demoEmail) && !string.IsNullOrWhiteSpace(demoPassword)
+        && !await scope.ServiceProvider.GetRequiredService<IUserRepository>().EmailExistsAsync(demoEmail))
+    {
+        await scope.ServiceProvider.GetRequiredService<AuthService>()
+            .RegisterAsync(new RegisterRequest(demoEmail, demoPassword));
+    }
+}
 
 app.UseSwagger();
     app.UseSwaggerUI();

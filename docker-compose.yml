@@ -1,0 +1,51 @@
+# Local demo: SQL Server + API + admin UI with one command.
+#   docker compose up --build
+# UI:  http://localhost:5173   (demo login below)
+# API: http://localhost:5015/swagger
+# The values below are for local testing only.
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SA_PASSWORD:-ActivityGuard_dev1}
+    volumes:
+      - sqldata:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" -b"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  api:
+    build: ./backend
+    environment:
+      ConnectionStrings__Default: "Server=db;Database=ActivityGuardDb;User Id=sa;Password=${SA_PASSWORD:-ActivityGuard_dev1};TrustServerCertificate=True"
+      Database__MigrateOnStartup: "true"
+      Jwt__Issuer: ActivityGuard
+      Jwt__Audience: ActivityGuard
+      Jwt__Key: ${JWT_KEY:-local-docker-only-jwt-signing-key-0123456789}
+      Jwt__ExpiresMinutes: "60"
+      Cors__Origins__0: http://localhost:5173
+      DemoAccount__Email: admin@activityguard.local
+      DemoAccount__Password: Demo123!
+    ports:
+      - "5015:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  ui:
+    build:
+      context: ./frontend/activity-guard-ui
+      args:
+        VITE_API_BASE_URL: http://localhost:5015
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+
+volumes:
+  sqldata:
